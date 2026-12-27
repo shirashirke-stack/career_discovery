@@ -1,0 +1,24 @@
+{
+  "id": "challenge_budget_manager",
+  "version": "1.0",
+  "title": "Budget Manager Challenge",
+  "description": "Allocate your AED 10,000 budget across key project departments while handling unexpected economic shifts.",
+  "durationSeconds": 180,
+  "type": "BUDGET",
+  "totalBudget": 10000,
+  "categories": [
+    { "id": "cat_marketing", "name": "Marketing & Outreach", "minAllocation": 1000, "initialCostPerUnit": 100 },
+    { "id": "cat_dev", "name": "Software Development", "minAllocation": 2000, "initialCostPerUnit": 100 },
+    { "id": "cat_design", "name": "UI/UX Design", "minAllocation": 1000, "initialCostPerUnit": 100 },
+    { "id": "cat_ops", "name": "Operations & Logistics", "minAllocation": 1500, "initialCostPerUnit": 100 },
+    { "id": "cat_reserves", "name": "Contingency Reserves", "minAllocation": 500, "initialCostPerUnit": 100 }
+  ],
+  "midTaskEvents": [
+    {
+      "triggerTimeSeconds": 45,
+      "id": "event_increased_costs",
+      "title": "Mid-Project Inflation Spike!",
+      "message": "Market prices for Operations and Development increased by 20%. Adjust your budget allocation accordingly!"
+    }
+  ]
+}

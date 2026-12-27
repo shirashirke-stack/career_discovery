@@ -1,0 +1,24 @@
+{
+  "id": "challenge_scene_arrangement",
+  "version": "1.0",
+  "title": "Scene Arrangement Challenge",
+  "description": "Arrange elements in the studio layout to satisfy spatial design requirements.",
+  "durationSeconds": 180,
+  "type": "SCENE",
+  "elements": [
+    { "id": "easel", "name": "Art Easel", "icon": "🎨", "category": "Equipment" },
+    { "id": "chair", "name": "Ergonomic Chair", "icon": "🪑", "category": "Furniture" },
+    { "id": "desk", "name": "Work Desk", "icon": "🛋️", "category": "Furniture" },
+    { "id": "lamp", "name": "Studio Lamp", "icon": "💡", "category": "Lighting" },
+    { "id": "plant", "name": "Studio Plant", "icon": "🪴", "category": "Decor" },
+    { "id": "canvas", "name": "Canvas Display", "icon": "🖼️", "category": "Equipment" }
+  ],
+  "midTaskEvents": [
+    {
+      "triggerTimeSeconds": 60,
+      "id": "event_lighting_requirement",
+      "title": "New Requirement: High Lighting",
+      "message": "Client requests a Studio Lamp placed near the primary workspace immediately!"
+    }
+  ]
+}
