@@ -100,14 +100,54 @@ private val features = listOf("challenges", "telemetry", "assessment", "careers"
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Welcome(vm: SessionViewModel) {
   var name by rememberSaveable { mutableStateOf("") }
   var detail by rememberSaveable { mutableStateOf("") }
   var stage by rememberSaveable { mutableStateOf(Stage.SCHOOL) }
+  var gradeMenuExpanded by remember { mutableStateOf(false) }
+  val grades = remember { listOf("KG 1", "KG 2") + (1..12).map { "Grade $it" } }
   Text("Create a profile to start your assessment. It stays on this phone.")
   OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") })
-  Stage.entries.forEach { FilterChip(stage == it, { stage = it }, { Text(it.label) }) }
-  OutlinedTextField(detail, { detail = it }, Modifier.fillMaxWidth(), label = { Text(stage.detail) })
+  Stage.entries.forEach {
+    FilterChip(stage == it, {
+      stage = it
+      detail = ""
+      gradeMenuExpanded = false
+    }, { Text(it.label) })
+  }
+  if (stage == Stage.SCHOOL) {
+    ExposedDropdownMenuBox(
+      expanded = gradeMenuExpanded,
+      onExpandedChange = { gradeMenuExpanded = it }
+    ) {
+      OutlinedTextField(
+        value = detail,
+        onValueChange = {},
+        readOnly = true,
+        modifier = Modifier.menuAnchor().fillMaxWidth(),
+        label = { Text(stage.detail) },
+        placeholder = { Text("Select class or grade") },
+        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = gradeMenuExpanded) }
+      )
+      ExposedDropdownMenu(
+        expanded = gradeMenuExpanded,
+        onDismissRequest = { gradeMenuExpanded = false }
+      ) {
+        grades.forEach { grade ->
+          DropdownMenuItem(
+            text = { Text(grade) },
+            onClick = {
+              detail = grade
+              gradeMenuExpanded = false
+            }
+          )
+        }
+      }
+    }
+  } else {
+    OutlinedTextField(detail, { detail = it }, Modifier.fillMaxWidth(), label = { Text(stage.detail) })
+  }
   Action("Create profile", name.isNotBlank() && detail.isNotBlank()) { vm.create(name, stage, detail) }
 }
 
