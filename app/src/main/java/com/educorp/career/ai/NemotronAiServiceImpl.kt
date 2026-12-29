@@ -177,6 +177,139 @@ class NemotronAiServiceImpl(
     )
   }
 
+  override suspend fun generateDynamicQuestionnaire(
+    gameTitle: String,
+    actionsSummary: String
+  ): Result<DynamicQuestionnaireResponse> {
+    val fallback = DynamicQuestionnaireResponse(
+      title = "Reflection on $gameTitle",
+      questions = listOf(
+        DynamicQuestion("q1", "What specific strategy or priority guided your decisions during $gameTitle?", "TEXT"),
+        DynamicQuestion("q2", "Which aspect of $gameTitle did you find most engaging?", "CHOICE", listOf("Planning & Strategy", "Resource Balancing", "Creative Layout")),
+        DynamicQuestion("q3", "Would you enjoy tackling real-world problems similar to $gameTitle in your career?", "CHOICE", listOf("Yes, absolutely", "Maybe", "Not really"))
+      )
+    )
+
+    if (!isAiAvailable()) {
+      return Result.success(fallback)
+    }
+
+    val systemPrompt = """
+      You are an expert career assessment AI generating personalized reflection questions based on a student's gameplay actions.
+      Generate a raw JSON object with EXACTLY this structure:
+      {
+        "title": "Reflection on $gameTitle",
+        "questions": [
+          { "questionId": "q1", "questionText": "Dynamic question referencing specific player actions...", "type": "TEXT", "options": [] },
+          { "questionId": "q2", "questionText": "Dynamic question about their favorite trade-off...", "type": "CHOICE", "options": ["Option A", "Option B", "Option C"] },
+          { "questionId": "q3", "questionText": "Dynamic question about future career interests...", "type": "CHOICE", "options": ["Yes, definitely", "Maybe", "Not really"] }
+        ]
+      }
+      Do NOT include markdown backticks or commentary outside the JSON object.
+    """.trimIndent()
+
+    val userPrompt = "Game: $gameTitle\nPlayer Actions Log:\n$actionsSummary"
+
+    return executeNvidiaRequestCustom(systemPrompt, userPrompt).fold(
+      onSuccess = { jsonText ->
+        try {
+          val cleanJson = extractJson(jsonText)
+          val parsed = jsonFormatter.decodeFromString<DynamicQuestionnaireResponse>(cleanJson)
+          if (parsed.questions.isNotEmpty()) Result.success(parsed) else Result.success(fallback)
+        } catch (_: Exception) {
+          Result.success(fallback)
+        }
+      },
+      onFailure = { Result.success(fallback) }
+    )
+  }
+
+  override suspend fun generateDynamicRoadmap(
+    studentProfile: String,
+    targetCareer: String,
+    topTraits: List<String>
+  ): Result<DynamicRoadmapResponse> {
+    val fallback = DynamicRoadmapResponse(
+      targetCareer = targetCareer,
+      summary = "Personalized career progression roadmap for $targetCareer aligned with demonstrated traits: ${topTraits.joinToString(", ")}.",
+      milestones = listOf(
+        RoadmapMilestone(
+          phaseTitle = "Phase 1: Foundational Skill Building",
+          timeframe = "Months 1 - 6",
+          keyActions = listOf("Enroll in core introductory courses", "Complete foundational practical projects", "Join student career networks"),
+          recommendedCourses = listOf("Introductory Data Analysis", "Principles of Software & System Design"),
+          targetSkillFocus = listOf("Problem Solving", "Analytical Thinking")
+        ),
+        RoadmapMilestone(
+          phaseTitle = "Phase 2: Applied Projects & Specialization",
+          timeframe = "Months 6 - 18",
+          keyActions = listOf("Build a portfolio of real-world challenge solutions", "Participate in collaborative design hackathons"),
+          recommendedCourses = listOf("Advanced Systems Engineering", "Applied AI & Optimization"),
+          targetSkillFocus = listOf("Systemic Design", "Resource Management")
+        ),
+        RoadmapMilestone(
+          phaseTitle = "Phase 3: Industry Alignment & Professional Readiness",
+          timeframe = "Months 18 - 36",
+          keyActions = listOf("Secure industry internship", "Obtain professional domain certificate", "Launch capstone career project"),
+          recommendedCourses = listOf("Professional Ethics & Operations", "Leadership & Strategic Planning"),
+          targetSkillFocus = listOf("Leadership", "Strategic Execution")
+        )
+      )
+    )
+
+    if (!isAiAvailable()) {
+      return Result.success(fallback)
+    }
+
+    val systemPrompt = """
+      You are an expert career counselor generating a step-by-step personalized career roadmap.
+      Generate a raw JSON object with EXACTLY this structure:
+      {
+        "targetCareer": "$targetCareer",
+        "summary": "2-sentence roadmap summary tailored for $studentProfile",
+        "milestones": [
+          {
+            "phaseTitle": "Phase 1: Foundational Skill Building",
+            "timeframe": "Timeframe string",
+            "keyActions": ["Action 1", "Action 2"],
+            "recommendedCourses": ["Course A", "Course B"],
+            "targetSkillFocus": ["Skill 1", "Skill 2"]
+          },
+          {
+            "phaseTitle": "Phase 2: Applied Projects & Specialization",
+            "timeframe": "Timeframe string",
+            "keyActions": ["Action 1", "Action 2"],
+            "recommendedCourses": ["Course A", "Course B"],
+            "targetSkillFocus": ["Skill 1", "Skill 2"]
+          },
+          {
+            "phaseTitle": "Phase 3: Industry & Professional Readiness",
+            "timeframe": "Timeframe string",
+            "keyActions": ["Action 1", "Action 2"],
+            "recommendedCourses": ["Course A", "Course B"],
+            "targetSkillFocus": ["Skill 1", "Skill 2"]
+          }
+        ]
+      }
+      Do NOT include markdown backticks or extra commentary outside the JSON object.
+    """.trimIndent()
+
+    val userPrompt = "Student Profile: $studentProfile\nTarget Career: $targetCareer\nTop Traits: ${topTraits.joinToString(", ")}"
+
+    return executeNvidiaRequestCustom(systemPrompt, userPrompt).fold(
+      onSuccess = { jsonText ->
+        try {
+          val cleanJson = extractJson(jsonText)
+          val parsed = jsonFormatter.decodeFromString<DynamicRoadmapResponse>(cleanJson)
+          if (parsed.milestones.isNotEmpty()) Result.success(parsed) else Result.success(fallback)
+        } catch (_: Exception) {
+          Result.success(fallback)
+        }
+      },
+      onFailure = { Result.success(fallback) }
+    )
+  }
+
   private fun extractJson(text: String): String {
     val start = text.indexOf('{')
     val end = text.lastIndexOf('}')

@@ -155,6 +155,9 @@ interface AiInsightDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertActionEvent(event: PlayerActionEventEntity)
 
+  @Query("SELECT * FROM player_action_events WHERE sessionId = :sessionId AND (gameId = :gameId OR gameId LIKE '%' || :gameId || '%') ORDER BY actionSequence ASC")
+  suspend fun getActionEvents(sessionId: String, gameId: String): List<PlayerActionEventEntity>
+
   @Query("SELECT * FROM player_action_events WHERE sessionId = :sessionId AND gameId = :gameId ORDER BY actionSequence ASC")
   suspend fun getActionEventsForGame(sessionId: String, gameId: String): List<PlayerActionEventEntity>
 

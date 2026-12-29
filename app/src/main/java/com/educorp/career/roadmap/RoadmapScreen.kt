@@ -5,17 +5,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.educorp.career.ai.DynamicRoadmapResponse
+import com.educorp.career.ai.NemotronAiService
 import com.educorp.career.assessment.AssessmentResult
 import com.educorp.career.assessment.AssessmentUiState
 import com.educorp.career.assessment.AssessmentViewModel
 import com.educorp.career.ui.components.*
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,7 +27,8 @@ fun RoadmapScreen(
   sessionId: String,
   onNavigateBack: () -> Unit,
   onOpenCatalogue: () -> Unit,
-  viewModel: AssessmentViewModel = koinViewModel()
+  viewModel: AssessmentViewModel = koinViewModel(),
+  aiService: NemotronAiService = koinInject()
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   var isSaved by remember { mutableStateOf(false) }
@@ -35,7 +40,7 @@ fun RoadmapScreen(
   Scaffold(
     topBar = {
       TopAppBar(
-        title = { Text("Roadmap") },
+        title = { Text("Personalized Career Roadmap") },
         navigationIcon = {
           IconButton(onClick = onNavigateBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -48,7 +53,10 @@ fun RoadmapScreen(
       when (val s = uiState) {
         AssessmentUiState.Loading -> {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+              Text("Building dynamic AI career roadmap...", style = DesignTokens.typeBody)
+            }
           }
         }
         is AssessmentUiState.Error -> {
@@ -59,6 +67,7 @@ fun RoadmapScreen(
         is AssessmentUiState.Success -> {
           RoadmapContentView(
             result = s.result,
+            aiService = aiService,
             isSaved = isSaved,
             onSaveRoadmap = { isSaved = true },
             onOpenCatalogue = onOpenCatalogue
@@ -72,11 +81,22 @@ fun RoadmapScreen(
 @Composable
 private fun RoadmapContentView(
   result: AssessmentResult,
+  aiService: NemotronAiService,
   isSaved: Boolean,
   onSaveRoadmap: () -> Unit,
   onOpenCatalogue: () -> Unit
 ) {
-  val careerTitle = result.careerHypotheses.firstOrNull()?.title ?: "Engineering & Design"
+  val careerTitle = result.careerHypotheses.firstOrNull()?.title ?: "Engineering & System Design"
+  var dynamicRoadmap by remember { mutableStateOf<DynamicRoadmapResponse?>(null) }
+  var isLoadingAi by remember { mutableStateOf(true) }
+
+  LaunchedEffect(careerTitle) {
+    isLoadingAi = true
+    val topTraits = result.skillScores.take(3).map { it.skillName }
+    val res = aiService.generateDynamicRoadmap("Student Assessment Profile", careerTitle, topTraits).getOrNull()
+    dynamicRoadmap = res
+    isLoadingAi = false
+  }
 
   Column(
     modifier = Modifier
@@ -93,27 +113,60 @@ private fun RoadmapContentView(
     ) {
       StepHeader(
         stepNumber = 4,
-        title = careerTitle
+        title = "Pathway to $careerTitle"
       )
 
-      InfoCard {
-        Text("This month", style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
-        Text("Try a mini project: Design a 3D park layout or model workspace using free CAD tools.", style = DesignTokens.typeBody)
-      }
+      if (isLoadingAi) {
+        InfoCard {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp)
+          ) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            Text("Generating dynamic milestone timeline with NVIDIA AI...", style = DesignTokens.typeBody)
+          }
+        }
+      } else {
+        val roadmap = dynamicRoadmap
+        if (roadmap != null) {
+          InfoCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+              Text("AI Roadmap Summary", style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(roadmap.summary, style = DesignTokens.typeBody)
+          }
 
-      InfoCard {
-        Text("This year", style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
-        Text("Build key subjects: Advanced Mathematics, Computer Science, & Design Principles.", style = DesignTokens.typeBody)
-      }
+          roadmap.milestones.forEach { milestone ->
+            InfoCard {
+              Text(milestone.phaseTitle, style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
+              Text("Timeframe: ${milestone.timeframe}", style = DesignTokens.typeCaptionBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Spacer(Modifier.height(6.dp))
 
-      InfoCard {
-        Text("Later", style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
-        Text("Explore degrees: ${result.careerHypotheses.firstOrNull()?.qualificationPathway ?: "Pursue a Bachelor's Degree in Engineering or Design."}", style = DesignTokens.typeBody)
-      }
+              Text("Key Action Steps:", style = DesignTokens.typeCaptionBold)
+              milestone.keyActions.forEach { act ->
+                Text("• $act", style = DesignTokens.typeBody)
+              }
 
-      InfoCard {
-        Text("Check in", style = DesignTokens.typeSubtitle, color = MaterialTheme.colorScheme.primary)
-        Text("Talk to a counsellor to review your gameplay evidence and explore university programs.", style = DesignTokens.typeBody)
+              if (milestone.recommendedCourses.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Recommended Subjects & Courses:", style = DesignTokens.typeCaptionBold)
+                Text(milestone.recommendedCourses.joinToString(", "), style = DesignTokens.typeBody)
+              }
+
+              if (milestone.targetSkillFocus.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  milestone.targetSkillFocus.forEach { skill ->
+                    EvidenceLabel(evidenceText = skill)
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
 
