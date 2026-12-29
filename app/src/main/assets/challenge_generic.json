@@ -1,23 +1,23 @@
 {
   "id": "challenge_resource_dispatch",
-  "version": "1.0",
-  "title": "Emergency Resource Dispatch",
-  "description": "Prioritize emergency resource units across sectors before time runs out.",
+  "version": "2.0",
+  "title": "Send help",
+  "description": "Dispatch emergency response units across districts before time runs out.",
   "durationSeconds": 180,
   "type": "CONFIGURABLE",
   "totalBudget": 50,
   "categories": [
-    { "id": "sec_north", "name": "Northern District", "minAllocation": 5, "initialCostPerUnit": 1 },
-    { "id": "sec_central", "name": "Central Hospital Zone", "minAllocation": 10, "initialCostPerUnit": 1 },
-    { "id": "sec_east", "name": "Eastern Coastal Region", "minAllocation": 5, "initialCostPerUnit": 1 },
-    { "id": "sec_west", "name": "Western Industrial Park", "minAllocation": 5, "initialCostPerUnit": 1 }
+    { "id": "sec_north", "name": "Northern", "minAllocation": 10, "initialCostPerUnit": 1 },
+    { "id": "sec_central", "name": "Central Hospital", "minAllocation": 10, "initialCostPerUnit": 1 },
+    { "id": "sec_east", "name": "Eastern Coastal", "minAllocation": 10, "initialCostPerUnit": 1 },
+    { "id": "sec_west", "name": "Western Industrial", "minAllocation": 10, "initialCostPerUnit": 1 }
   ],
   "midTaskEvents": [
     {
       "triggerTimeSeconds": 50,
       "id": "event_heatwave",
-      "title": "Severe Heatwave Warning!",
-      "message": "Heatwave in Central Hospital Zone requires doubling minimum resource allocation to 20 units!"
+      "title": "Heatwave Emergency",
+      "message": "Heatwave in Central Hospital raises minimum required emergency units from 10 to 20!"
     }
   ]
 }

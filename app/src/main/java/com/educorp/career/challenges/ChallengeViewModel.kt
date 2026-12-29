@@ -3,12 +3,18 @@ package com.educorp.career.challenges
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.educorp.career.ai.*
+import com.educorp.career.core.UserProfileDao
 import com.educorp.career.telemetry.TelemetryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -20,7 +26,10 @@ enum class ChallengeStatus {
 data class PlacedElement(
   val elementId: String,
   val gridX: Int,
-  val gridY: Int
+  val gridY: Int,
+  val size: String = "Medium",
+  val rotation: Int = 0,
+  val color: String = "Default"
 )
 
 data class BudgetState(
@@ -42,18 +51,29 @@ data class ChallengeUiState(
   val selectedElementId: String? = null,
   val placedElements: List<PlacedElement> = emptyList(),
   val undoStack: List<List<PlacedElement>> = emptyList(),
+  val selectedGridPos: Pair<Int, Int>? = null,
 
   // Budget / Configurable Challenge State
   val budgetAllocations: Map<String, Int> = emptyMap(),
   val costMultipliers: Map<String, Double> = emptyMap(),
   val minAllocations: Map<String, Int> = emptyMap(),
 
+  // Phase 11 Real-Time AI Insights
+  val latestInsight: AiActionInsightEntity? = null,
+  val allInsights: List<AiActionInsightEntity> = emptyList(),
+  val isInsightLoading: Boolean = false,
+  val actionSequence: Int = 0,
+
   val isCompleted: Boolean = false
 )
 
 class ChallengeViewModel(
   private val repository: ChallengeRepository,
-  private val telemetryRepository: TelemetryRepository
+  private val telemetryRepository: TelemetryRepository,
+  private val aiInsightDao: AiInsightDao? = null,
+  private val aiService: NemotronAiService? = null,
+  private val userProfileDao: UserProfileDao? = null,
+  private val keystoreManager: KeystoreManager? = null
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ChallengeUiState())
@@ -62,12 +82,16 @@ class ChallengeViewModel(
   private var timerJob: Job? = null
   private var lastTickMonotonicTime: Long = 0
   private var lastInteractionMonotonicTime: Long = 0
+  private val jsonFormatter = Json { ignoreUnknownKeys = true }
 
   fun loadChallenge(assetFileName: String, sessionId: String) {
     viewModelScope.launch {
       val config = repository.loadConfig(assetFileName)
       val savedState = repository.getChallengeState(config.id)
       val runId = UUID.randomUUID().toString()
+
+      val savedInsights = aiInsightDao?.getInsightsForGame(sessionId, config.id) ?: emptyList()
+      val latest = savedInsights.lastOrNull()
 
       if (savedState != null) {
         val triggered = savedState.triggeredEventIds.split(",").filter { it.isNotBlank() }.toSet()
@@ -97,6 +121,9 @@ class ChallengeViewModel(
           budgetAllocations = allocs,
           costMultipliers = multipliers,
           minAllocations = mins,
+          latestInsight = latest,
+          allInsights = savedInsights,
+          actionSequence = savedInsights.size,
           isCompleted = status == ChallengeStatus.COMPLETED || status == ChallengeStatus.TIMEOUT
         )
 
@@ -116,7 +143,9 @@ class ChallengeViewModel(
           elapsedSeconds = 0,
           budgetAllocations = initialAllocs,
           costMultipliers = initialMults,
-          minAllocations = initialMins
+          minAllocations = initialMins,
+          latestInsight = latest,
+          allInsights = savedInsights
         )
       }
     }
@@ -160,6 +189,17 @@ class ChallengeViewModel(
     )
     recordTelemetry(sessionId, "TASK_COMPLETION", serializeStateJson())
     persistState(sessionId)
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "TASK_COMPLETION",
+      objectName = s.config?.title ?: "Activity",
+      actionDescription = "Submitted challenge activity",
+      previousState = "Activity in progress",
+      currentState = "Activity completed",
+      decisionContext = "Final submission",
+      remainingResources = getRemainingBudgetSummary()
+    )
   }
 
   fun acknowledgeMidTaskEvent(sessionId: String) {
@@ -185,13 +225,33 @@ class ChallengeViewModel(
 
     recordTelemetry(sessionId, "MID_TASK_EVENT_RESPONSE", JSONObject().apply { put("eventId", event.id) }.toString())
     persistState(sessionId)
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "MID_TASK_EVENT_RESPONSE",
+      objectName = event.title,
+      actionDescription = event.message,
+      previousState = "Standard gameplay",
+      currentState = "Adapted after event",
+      decisionContext = "Responded to ${event.title}",
+      remainingResources = getRemainingBudgetSummary()
+    )
   }
 
   // --- Scene Challenge Actions ---
   fun selectSceneElement(elementId: String?, sessionId: String) {
     checkInteractionHesitation(sessionId)
-    _uiState.value = _uiState.value.copy(selectedElementId = elementId)
+    _uiState.value = _uiState.value.copy(selectedElementId = elementId, selectedGridPos = null)
     recordTelemetry(sessionId, "SELECTION_ORDER", JSONObject().apply { put("selectedElementId", elementId) }.toString())
+  }
+
+  fun selectGridSpace(gridX: Int, gridY: Int) {
+    val existing = _uiState.value.placedElements.find { it.gridX == gridX && it.gridY == gridY }
+    if (existing != null) {
+      _uiState.value = _uiState.value.copy(selectedGridPos = Pair(gridX, gridY), selectedElementId = null)
+    } else {
+      _uiState.value = _uiState.value.copy(selectedGridPos = null)
+    }
   }
 
   fun placeSceneElement(gridX: Int, gridY: Int, sessionId: String) {
@@ -199,15 +259,22 @@ class ChallengeViewModel(
     val s = _uiState.value
     val elementId = s.selectedElementId ?: return
 
+    val elementConfig = s.config?.elements?.find { it.id == elementId }
+    val objectName = elementConfig?.name ?: elementId
+
     val newUndoStack = s.undoStack + listOf(s.placedElements)
     val filtered = s.placedElements.filterNot { it.gridX == gridX && it.gridY == gridY }
     val newPlaced = filtered + PlacedElement(elementId, gridX, gridY)
     val newEditCount = s.editCount + 1
 
+    val prevCount = s.placedElements.size
+    val currentCount = newPlaced.size
+
     _uiState.value = s.copy(
       placedElements = newPlaced,
       undoStack = newUndoStack,
       selectedElementId = null,
+      selectedGridPos = Pair(gridX, gridY),
       editCount = newEditCount
     )
 
@@ -220,6 +287,142 @@ class ChallengeViewModel(
 
     recordTelemetry(sessionId, "EDIT_COUNT", JSONObject().apply { put("editCount", newEditCount) }.toString())
     persistState(sessionId)
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "ELEMENT_PLACED",
+      objectName = objectName,
+      actionDescription = "Placed $objectName at grid ($gridX, $gridY)",
+      previousState = "$prevCount elements placed",
+      currentState = "$currentCount elements placed",
+      decisionContext = "Grid location ($gridX, $gridY)",
+      remainingResources = "${16 - currentCount} open grid spaces"
+    )
+  }
+
+  fun resizePlacedElement(gridX: Int, gridY: Int, newSize: String, sessionId: String) {
+    val s = _uiState.value
+    val index = s.placedElements.indexOfFirst { it.gridX == gridX && it.gridY == gridY }
+    if (index == -1) return
+
+    val target = s.placedElements[index]
+    val elementConfig = s.config?.elements?.find { it.id == target.elementId }
+    val objectName = elementConfig?.name ?: target.elementId
+
+    val updated = s.placedElements.toMutableList().apply {
+      this[index] = target.copy(size = newSize)
+    }
+    val newEditCount = s.editCount + 1
+
+    _uiState.value = s.copy(placedElements = updated, editCount = newEditCount)
+    recordTelemetry(sessionId, "ELEMENT_RESIZED", JSONObject().apply {
+      put("elementId", target.elementId)
+      put("newSize", newSize)
+    }.toString())
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "ELEMENT_RESIZED",
+      objectName = objectName,
+      actionDescription = "Resized $objectName to $newSize",
+      previousState = "Size ${target.size}",
+      currentState = "Size $newSize",
+      decisionContext = "Visual hierarchy at ($gridX, $gridY)",
+      remainingResources = "${s.placedElements.size} active elements"
+    )
+  }
+
+  fun rotatePlacedElement(gridX: Int, gridY: Int, sessionId: String) {
+    val s = _uiState.value
+    val index = s.placedElements.indexOfFirst { it.gridX == gridX && it.gridY == gridY }
+    if (index == -1) return
+
+    val target = s.placedElements[index]
+    val newRotation = (target.rotation + 90) % 360
+    val elementConfig = s.config?.elements?.find { it.id == target.elementId }
+    val objectName = elementConfig?.name ?: target.elementId
+
+    val updated = s.placedElements.toMutableList().apply {
+      this[index] = target.copy(rotation = newRotation)
+    }
+
+    _uiState.value = s.copy(placedElements = updated)
+    recordTelemetry(sessionId, "ELEMENT_ROTATED", JSONObject().apply {
+      put("elementId", target.elementId)
+      put("newRotation", newRotation)
+    }.toString())
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "ELEMENT_ROTATED",
+      objectName = objectName,
+      actionDescription = "Rotated $objectName to ${newRotation}°",
+      previousState = "Rotation ${target.rotation}°",
+      currentState = "Rotation ${newRotation}°",
+      decisionContext = "Orientation adjustment at ($gridX, $gridY)",
+      remainingResources = "${s.placedElements.size} active elements"
+    )
+  }
+
+  fun changeColorPlacedElement(gridX: Int, gridY: Int, newColor: String, sessionId: String) {
+    val s = _uiState.value
+    val index = s.placedElements.indexOfFirst { it.gridX == gridX && it.gridY == gridY }
+    if (index == -1) return
+
+    val target = s.placedElements[index]
+    val elementConfig = s.config?.elements?.find { it.id == target.elementId }
+    val objectName = elementConfig?.name ?: target.elementId
+
+    val updated = s.placedElements.toMutableList().apply {
+      this[index] = target.copy(color = newColor)
+    }
+
+    _uiState.value = s.copy(placedElements = updated)
+    recordTelemetry(sessionId, "ELEMENT_COLOR_CHANGED", JSONObject().apply {
+      put("elementId", target.elementId)
+      put("newColor", newColor)
+    }.toString())
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "ELEMENT_COLOR_CHANGED",
+      objectName = objectName,
+      actionDescription = "Changed color of $objectName to $newColor",
+      previousState = "Color ${target.color}",
+      currentState = "Color $newColor",
+      decisionContext = "Aesthetic modification",
+      remainingResources = "${s.placedElements.size} active elements"
+    )
+  }
+
+  fun removePlacedElement(gridX: Int, gridY: Int, sessionId: String) {
+    val s = _uiState.value
+    val target = s.placedElements.find { it.gridX == gridX && it.gridY == gridY } ?: return
+
+    val elementConfig = s.config?.elements?.find { it.id == target.elementId }
+    val objectName = elementConfig?.name ?: target.elementId
+
+    val newUndoStack = s.undoStack + listOf(s.placedElements)
+    val updated = s.placedElements.filterNot { it.gridX == gridX && it.gridY == gridY }
+
+    _uiState.value = s.copy(
+      placedElements = updated,
+      undoStack = newUndoStack,
+      selectedGridPos = null
+    )
+
+    recordTelemetry(sessionId, "ELEMENT_REMOVED", JSONObject().apply { put("elementId", target.elementId) }.toString())
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "ELEMENT_REMOVED",
+      objectName = objectName,
+      actionDescription = "Removed $objectName from grid ($gridX, $gridY)",
+      previousState = "${s.placedElements.size} elements",
+      currentState = "${updated.size} elements",
+      decisionContext = "Declutter layout",
+      remainingResources = "${16 - updated.size} open spaces"
+    )
   }
 
   fun undoSceneAction(sessionId: String) {
@@ -232,17 +435,43 @@ class ChallengeViewModel(
 
     _uiState.value = s.copy(
       placedElements = previousPlaced,
-      undoStack = newUndoStack
+      undoStack = newUndoStack,
+      selectedGridPos = null
     )
 
     recordTelemetry(sessionId, "UNDO_OPERATION", JSONObject().apply { put("remainingUndoCount", newUndoStack.size) }.toString())
     persistState(sessionId)
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "UNDO_OPERATION",
+      objectName = "Previous Layout",
+      actionDescription = "Reverted last change",
+      previousState = "${s.placedElements.size} elements",
+      currentState = "${previousPlaced.size} elements",
+      decisionContext = "Design revision",
+      remainingResources = "${16 - previousPlaced.size} open spaces"
+    )
   }
 
   // --- Budget Challenge Actions ---
   fun updateBudgetCategoryAllocation(categoryId: String, deltaUnits: Int, sessionId: String) {
+    var s = _uiState.value
+    if (s.isCompleted) return
+
+    if (s.status == ChallengeStatus.NOT_STARTED) {
+      _uiState.value = s.copy(status = ChallengeStatus.RUNNING)
+      lastTickMonotonicTime = SystemClock.elapsedRealtime()
+      lastInteractionMonotonicTime = SystemClock.elapsedRealtime()
+      recordTelemetry(sessionId, "START", JSONObject().toString())
+      startTimer()
+      s = _uiState.value
+    }
+
     checkInteractionHesitation(sessionId)
-    val s = _uiState.value
+    val categoryConfig = s.config?.categories?.find { it.id == categoryId }
+    val catName = categoryConfig?.name ?: categoryId
+
     val currentAlloc = s.budgetAllocations[categoryId] ?: 0
     val newAlloc = (currentAlloc + deltaUnits).coerceAtLeast(0)
 
@@ -261,7 +490,6 @@ class ChallengeViewModel(
 
     recordTelemetry(sessionId, "EDIT_COUNT", JSONObject().apply { put("editCount", newEditCount) }.toString())
 
-    // Check Constraint Violations
     val minRequired = s.minAllocations[categoryId] ?: 0
     if (newAlloc < minRequired) {
       recordTelemetry(sessionId, "CONSTRAINT_VIOLATION", JSONObject().apply {
@@ -273,6 +501,135 @@ class ChallengeViewModel(
     }
 
     persistState(sessionId)
+
+    triggerActionInsight(
+      sessionId = sessionId,
+      actionType = "RESOURCE_ALLOCATION_CHANGE",
+      objectName = catName,
+      actionDescription = "${if (deltaUnits > 0) "Increased" else "Decreased"} allocation for $catName by ${Math.abs(deltaUnits)} units",
+      previousState = "$currentAlloc units",
+      currentState = "$newAlloc units",
+      decisionContext = "Allocation update",
+      remainingResources = getRemainingBudgetSummary()
+    )
+  }
+
+  private fun getRemainingBudgetSummary(): String {
+    val s = _uiState.value
+    val config = s.config ?: return "N/A"
+    if (config.type == ChallengeType.SCENE) return "${16 - s.placedElements.size} open grid spaces"
+
+    val totalBudget = config.totalBudget
+    val totalSpent = config.categories.sumOf { cat ->
+      val units = s.budgetAllocations[cat.id] ?: 0
+      val mult = s.costMultipliers[cat.id] ?: 1.0
+      (units * cat.initialCostPerUnit * mult).toInt()
+    }
+    val rem = totalBudget - totalSpent
+    return "AED $rem remaining"
+  }
+
+  private fun triggerActionInsight(
+    sessionId: String,
+    actionType: String,
+    objectName: String,
+    actionDescription: String,
+    previousState: String,
+    currentState: String,
+    decisionContext: String,
+    remainingResources: String
+  ) {
+    val s = _uiState.value
+    val config = s.config ?: return
+    val newSeq = s.actionSequence + 1
+    val eventId = UUID.randomUUID().toString()
+    val timestamp = System.currentTimeMillis()
+    val elapsedMs = s.elapsedSeconds * 1000L
+
+    val actionEvent = PlayerActionEventEntity(
+      eventId = eventId,
+      sessionId = sessionId,
+      challengeRunId = s.challengeRunId,
+      gameId = config.id,
+      actionType = actionType,
+      actionDescription = actionDescription,
+      actionSequence = newSeq,
+      timestamp = timestamp,
+      elapsedTimeMs = elapsedMs,
+      previousStateJson = previousState,
+      currentStateJson = currentState,
+      selectedObject = objectName,
+      decisionContext = decisionContext,
+      challengeContext = s.activeMidTaskEvent?.title ?: "Standard gameplay",
+      outcome = "Action executed",
+      availableResources = config.totalBudget.toString(),
+      remainingResources = remainingResources
+    )
+
+    _uiState.value = s.copy(actionSequence = newSeq, isInsightLoading = true)
+
+    viewModelScope.launch(Dispatchers.IO) {
+      aiInsightDao?.insertActionEvent(actionEvent)
+
+      val profile = userProfileDao?.get(sessionId)
+      val grade = profile?.detail?.ifBlank { "Grade 8" } ?: "Grade 8"
+      val age = profile?.age ?: 14
+      val interests = profile?.interests?.split(",")?.map { it.trim() } ?: listOf("Creativity", "Technology")
+
+      val fallback = DeterministicInsightGenerator.generateActionInsight(
+        grade, age, config.id, actionType, objectName, actionDescription, decisionContext, remainingResources
+      )
+
+      val response = if (aiService != null) {
+        aiService.generateActionInsight(
+          grade = grade,
+          age = age,
+          interests = interests,
+          gameTitle = config.title,
+          challengeDescription = config.description,
+          actionType = actionType,
+          objectName = objectName,
+          actionDescription = actionDescription,
+          previousState = previousState,
+          currentState = currentState,
+          decisionContext = decisionContext,
+          remainingResources = remainingResources
+        ).getOrDefault(fallback)
+      } else {
+        fallback
+      }
+
+      val isAiEnabled = keystoreManager?.isAiEnabled() == true && !keystoreManager.getApiKey().isNullOrBlank()
+
+      val insightEntity = AiActionInsightEntity(
+        insightId = UUID.randomUUID().toString(),
+        eventId = eventId,
+        sessionId = sessionId,
+        gameId = config.id,
+        actionType = actionType,
+        observation = response.observation,
+        insight = response.insight,
+        skillsJson = jsonFormatter.encodeToString(response.skills),
+        positiveFeedback = response.positive_feedback,
+        growthSuggestion = response.growth_suggestion,
+        nextPrompt = response.next_prompt,
+        isOfflineFallback = !isAiEnabled,
+        providerId = "NVIDIA Nemotron",
+        promptVersion = "1.0",
+        timestamp = System.currentTimeMillis()
+      )
+
+      aiInsightDao?.insertInsight(insightEntity)
+      val updatedInsights = aiInsightDao?.getInsightsForGame(sessionId, config.id) ?: (s.allInsights + insightEntity)
+
+      withContext(Dispatchers.Main) {
+        _uiState.value = _uiState.value.copy(
+          latestInsight = insightEntity,
+          allInsights = updatedInsights,
+          isInsightLoading = false
+        )
+      }
+    }
   }
 
   private fun checkInteractionHesitation(sessionId: String) {
@@ -330,27 +687,16 @@ class ChallengeViewModel(
     if (s.status != ChallengeStatus.RUNNING) return
 
     val newElapsed = s.elapsedSeconds + secondsPassed
-    val newRemaining = (s.remainingSeconds - secondsPassed).coerceAtLeast(0)
 
     val pendingEvent = s.config?.midTaskEvents?.find { event ->
       newElapsed >= event.triggerTimeSeconds && !s.triggeredEventIds.contains(event.id) && s.activeMidTaskEvent?.id != event.id
     }
 
-    if (newRemaining <= 0) {
-      stopTimer()
-      _uiState.value = s.copy(
-        elapsedSeconds = s.config?.durationSeconds ?: newElapsed,
-        remainingSeconds = 0,
-        status = ChallengeStatus.TIMEOUT,
-        isCompleted = true
-      )
-    } else {
-      _uiState.value = s.copy(
-        elapsedSeconds = newElapsed,
-        remainingSeconds = newRemaining,
-        activeMidTaskEvent = pendingEvent ?: s.activeMidTaskEvent
-      )
-    }
+    _uiState.value = s.copy(
+      elapsedSeconds = newElapsed,
+      remainingSeconds = 0,
+      activeMidTaskEvent = pendingEvent ?: s.activeMidTaskEvent
+    )
   }
 
   private fun persistState(sessionId: String) {
@@ -384,6 +730,9 @@ class ChallengeViewModel(
           put("elementId", p.elementId)
           put("gridX", p.gridX)
           put("gridY", p.gridY)
+          put("size", p.size)
+          put("rotation", p.rotation)
+          put("color", p.color)
         })
       }
       root.put("placedElements", arr)
@@ -412,7 +761,10 @@ class ChallengeViewModel(
             PlacedElement(
               elementId = o.getString("elementId"),
               gridX = o.getInt("gridX"),
-              gridY = o.getInt("gridY")
+              gridY = o.getInt("gridY"),
+              size = o.optString("size", "Medium"),
+              rotation = o.optInt("rotation", 0),
+              color = o.optString("color", "Default")
             )
           )
         }
@@ -437,9 +789,22 @@ class ChallengeViewModel(
       }
     } catch (_: Exception) {}
 
+    val totalSpent = config.categories.sumOf { c ->
+      val units = allocs[c.id] ?: c.minAllocation
+      val mult = mults[c.id] ?: 1.0
+      (units * c.initialCostPerUnit * mult).toInt()
+    }
+
+    // If loaded state is invalid or exceeds total budget (stale legacy DB entry), reset allocations to baseline minAllocation
+    val isInvalid = totalSpent > config.totalBudget || allocs.values.any { it < 0 }
+
     config.categories.forEach { c ->
-      if (!allocs.containsKey(c.id)) allocs[c.id] = c.minAllocation
-      if (!mults.containsKey(c.id)) mults[c.id] = 1.0
+      if (isInvalid || !allocs.containsKey(c.id)) {
+        allocs[c.id] = c.minAllocation
+      }
+      if (!mults.containsKey(c.id)) {
+        mults[c.id] = 1.0
+      }
     }
 
     return BudgetState(allocs, mults)

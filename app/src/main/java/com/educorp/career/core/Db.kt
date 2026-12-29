@@ -1,6 +1,11 @@
 package com.educorp.career.core
 
 import androidx.room.*
+import com.educorp.career.ai.AiActionInsightEntity
+import com.educorp.career.ai.AiInsightDao
+import com.educorp.career.ai.GameAssessmentEntity
+import com.educorp.career.ai.PlayerActionEventEntity
+import com.educorp.career.ai.StudentInterestEntity
 import com.educorp.career.careers.CareerDao
 import com.educorp.career.careers.CareerEntity
 import com.educorp.career.catalogue.CatalogueDao
@@ -28,7 +33,14 @@ class CoreConverters {
 
 @Entity data class SessionEntity(@PrimaryKey val id: String, val state: SessionState, val resume: SessionState?, val updatedAt: Long)
 @Entity(foreignKeys = [ForeignKey(SessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)])
-data class UserProfileEntity(@PrimaryKey val sessionId: String, val name: String, val stage: Stage, val detail: String)
+data class UserProfileEntity(
+  @PrimaryKey val sessionId: String,
+  val name: String,
+  val stage: Stage,
+  val detail: String,
+  val age: Int = 14,
+  val interests: String = "Creativity, Problem Solving"
+)
 @Entity(foreignKeys = [ForeignKey(SessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)])
 data class ConsentEntity(@PrimaryKey val sessionId: String, val version: String, val acceptedAt: Long)
 
@@ -40,9 +52,10 @@ data class ConsentEntity(@PrimaryKey val sessionId: String, val version: String,
 }
 
 @Dao interface UserProfileDao {
-  @Insert suspend fun insert(profile: UserProfileEntity)
+  @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(profile: UserProfileEntity)
   @Query("SELECT * FROM UserProfileEntity WHERE sessionId = :sessionId")
   suspend fun get(sessionId: String): UserProfileEntity?
+  @Query("SELECT * FROM UserProfileEntity LIMIT 1") fun observe(): Flow<UserProfileEntity?>
   @Query("DELETE FROM UserProfileEntity") suspend fun deleteAll()
 }
 
@@ -64,9 +77,13 @@ data class ConsentEntity(@PrimaryKey val sessionId: String, val version: String,
     ChallengeActionLogEntity::class,
     TelemetryEventEntity::class,
     QuestionnaireResponseEntity::class,
-    CareerEntity::class
+    CareerEntity::class,
+    PlayerActionEventEntity::class,
+    AiActionInsightEntity::class,
+    GameAssessmentEntity::class,
+    StudentInterestEntity::class
   ],
-  version = 5,
+  version = 6,
   exportSchema = false
 )
 @TypeConverters(CoreConverters::class)
@@ -78,4 +95,5 @@ abstract class AppDb : RoomDatabase() {
   abstract fun challengeDao(): ChallengeDao
   abstract fun telemetryDao(): TelemetryDao
   abstract fun careerDao(): CareerDao
+  abstract fun aiInsightDao(): AiInsightDao
 }

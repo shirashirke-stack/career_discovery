@@ -33,4 +33,34 @@ interface NemotronAiService {
   suspend fun explainCareerHypothesis(careerTitle: String, skills: List<String>): Result<String>
   suspend fun summarizeBehavior(eventSummary: String): Result<String>
   suspend fun explainJobCourseMatch(jobTitle: String, courseTitle: String): Result<String>
+  suspend fun generateActionInsight(
+    grade: String,
+    age: Int,
+    interests: List<String>,
+    gameTitle: String,
+    challengeDescription: String,
+    actionType: String,
+    objectName: String,
+    actionDescription: String,
+    previousState: String,
+    currentState: String,
+    decisionContext: String,
+    remainingResources: String
+  ): Result<ActionInsightResponse>
+  suspend fun generateGameSummary(
+    grade: String,
+    age: Int,
+    gameTitle: String,
+    actionEvents: List<PlayerActionEventEntity>,
+    insights: List<AiActionInsightEntity>
+  ): Result<String>
+  suspend fun generateLlmAssessmentInsight(
+    grade: String,
+    age: Int,
+    stage: String,
+    interests: List<String>,
+    topSkills: List<String>,
+    questionnaireReflection: String,
+    hypotheses: List<String>
+  ): Result<String>
 }

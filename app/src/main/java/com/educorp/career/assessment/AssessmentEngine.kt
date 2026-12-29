@@ -1,5 +1,6 @@
 package com.educorp.career.assessment
 
+import com.educorp.career.ai.RiasecProfile
 import com.educorp.career.careers.CareerEntity
 import com.educorp.career.careers.toModel
 import com.educorp.career.core.Stage
@@ -38,6 +39,8 @@ data class AssessmentResult(
   val validation: ValidationResult,
   val skillScores: List<SkillScore>,
   val careerHypotheses: List<CareerHypothesis>,
+  val llmAssessmentInsight: String = "",
+  val riasecProfile: RiasecProfile = RiasecProfile(),
   val timestamp: Long
 )
 

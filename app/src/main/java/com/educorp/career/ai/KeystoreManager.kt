@@ -89,4 +89,12 @@ class KeystoreManager(private val context: Context) {
   fun setAiEnabled(enabled: Boolean) {
     prefs.edit().putBoolean("ai_enabled", enabled).apply()
   }
+
+  fun getModelName(): String {
+    return prefs.getString("selected_model_name", "meta/llama-3.3-70b-instruct") ?: "meta/llama-3.3-70b-instruct"
+  }
+
+  fun saveModelName(modelName: String) {
+    prefs.edit().putString("selected_model_name", modelName.trim()).apply()
+  }
 }
