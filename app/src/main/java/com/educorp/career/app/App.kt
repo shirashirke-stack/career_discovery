@@ -5,9 +5,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
+import com.educorp.career.ui.components.DesignTokens
 import com.educorp.career.ai.AiSettingsViewModel
 import com.educorp.career.ai.KeystoreManager
 import com.educorp.career.ai.NemotronAiService
@@ -69,44 +72,17 @@ class MainActivity : ComponentActivity() {
     super.onCreate(b)
     setContent {
       val isDark = isSystemInDarkTheme()
-      val colors = if (isDark) {
-        darkColorScheme(
-          primary = Color(0xFF2DD4BF),
-          onPrimary = Color(0xFF0F172A),
-          primaryContainer = Color(0xFF134E4A),
-          onPrimaryContainer = Color(0xFFCCFBF1),
-          secondary = Color(0xFF38BDF8),
-          onSecondary = Color(0xFF0F172A),
-          secondaryContainer = Color(0xFF0369A1),
-          onSecondaryContainer = Color(0xFFE0F2FE),
-          background = Color(0xFF0F172A),
-          onBackground = Color(0xFFF8FAFC),
-          surface = Color(0xFF1E293B),
-          onSurface = Color(0xFFF8FAFC),
-          surfaceVariant = Color(0xFF334155),
-          onSurfaceVariant = Color(0xFFCBD5E1),
-          outline = Color(0xFF475569)
+      val colors = DesignTokens.colorScheme(isDark)
+      MaterialTheme(
+        colorScheme = colors,
+        shapes = Shapes(
+          small = RoundedCornerShape(12.dp),
+          medium = RoundedCornerShape(18.dp),
+          large = RoundedCornerShape(26.dp)
         )
-      } else {
-        lightColorScheme(
-          primary = Color(0xFF0D9488),
-          onPrimary = Color(0xFFFFFFFF),
-          primaryContainer = Color(0xFFCCFBF1),
-          onPrimaryContainer = Color(0xFF134E4A),
-          secondary = Color(0xFF0284C7),
-          onSecondary = Color(0xFFFFFFFF),
-          secondaryContainer = Color(0xFFE0F2FE),
-          onSecondaryContainer = Color(0xFF075985),
-          background = Color(0xFFF8FAFC),
-          onBackground = Color(0xFF0F172A),
-          surface = Color(0xFFFFFFFF),
-          onSurface = Color(0xFF0F172A),
-          surfaceVariant = Color(0xFFF1F5F9),
-          onSurfaceVariant = Color(0xFF334155),
-          outline = Color(0xFFE2E8F0)
-        )
+      ) {
+        Surface(color = MaterialTheme.colorScheme.background) { AppNav() }
       }
-      MaterialTheme(colors) { Surface(color = colors.background) { AppNav() } }
     }
   }
 }

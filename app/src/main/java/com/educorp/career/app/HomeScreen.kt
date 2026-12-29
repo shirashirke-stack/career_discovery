@@ -1,12 +1,21 @@
 package com.educorp.career.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.educorp.career.core.SessionEntity
@@ -62,6 +71,53 @@ fun HomeScreen(
         .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+      // Career Tariq Header
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+          Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        Column {
+          Text("CAREER TARIQ", style = DesignTokens.typeCaptionBold, color = MaterialTheme.colorScheme.primary)
+          Text("Find your direction", style = DesignTokens.typeCaption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+
+      // Hero Compass Card from uiux branch
+      Card(
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF103D35)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Surface(color = Color(0xFF285A50), shape = RoundedCornerShape(50)) {
+            Text(
+              "YOUR CAREER COMPASS",
+              Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+              style = DesignTokens.typeCaptionBold,
+              color = Color(0xFFD8EEE8)
+            )
+          }
+          Text("A future that fits you.", style = DesignTokens.typeTitle, color = Color.White)
+          Text(
+            "Discover your strengths, explore real career paths, and take your next step with confidence.",
+            style = DesignTokens.typeBody,
+            color = Color(0xFFD5E5DF)
+          )
+          Button(
+            onClick = { onNavigateTo("catalogue") },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF0CF84), contentColor = Color(0xFF352508)),
+            shape = DesignTokens.cornerButton
+          ) {
+            Text("Explore careers", style = DesignTokens.typeBodyBold)
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Default.Explore, contentDescription = null)
+          }
+        }
+      }
+
       StepHeader(
         stepNumber = 0,
         title = "Discover what you enjoy"
