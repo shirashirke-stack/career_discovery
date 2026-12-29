@@ -255,8 +255,17 @@ class ChallengeViewModel(
   }
 
   fun placeSceneElement(gridX: Int, gridY: Int, sessionId: String) {
+    var s = _uiState.value
+    if (s.status != ChallengeStatus.RUNNING || s.isCompleted) {
+      _uiState.value = s.copy(status = ChallengeStatus.RUNNING, isCompleted = false)
+      lastTickMonotonicTime = SystemClock.elapsedRealtime()
+      lastInteractionMonotonicTime = SystemClock.elapsedRealtime()
+      recordTelemetry(sessionId, "START", JSONObject().toString())
+      startTimer()
+      s = _uiState.value
+    }
+
     checkInteractionHesitation(sessionId)
-    val s = _uiState.value
     val elementId = s.selectedElementId ?: return
 
     val elementConfig = s.config?.elements?.find { it.id == elementId }
@@ -457,7 +466,14 @@ class ChallengeViewModel(
   // --- Budget Challenge Actions ---
   fun updateBudgetCategoryAllocation(categoryId: String, deltaUnits: Int, sessionId: String) {
     var s = _uiState.value
-    if (s.isCompleted) return
+    if (s.status != ChallengeStatus.RUNNING || s.isCompleted) {
+      _uiState.value = s.copy(status = ChallengeStatus.RUNNING, isCompleted = false)
+      lastTickMonotonicTime = SystemClock.elapsedRealtime()
+      lastInteractionMonotonicTime = SystemClock.elapsedRealtime()
+      recordTelemetry(sessionId, "START", JSONObject().toString())
+      startTimer()
+      s = _uiState.value
+    }
 
     if (s.status == ChallengeStatus.NOT_STARTED) {
       _uiState.value = s.copy(status = ChallengeStatus.RUNNING)

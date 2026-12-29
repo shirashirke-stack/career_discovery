@@ -172,7 +172,7 @@ private fun ChallengeRunnerView(
         if (config.type == ChallengeType.SCENE) {
           IconButton(
             onClick = { viewModel.undoSceneAction(sessionId) },
-            enabled = uiState.undoStack.isNotEmpty() && uiState.status == ChallengeStatus.RUNNING,
+            enabled = uiState.undoStack.isNotEmpty(),
             modifier = Modifier.sizeIn(minWidth = DesignTokens.minTouchTarget, minHeight = DesignTokens.minTouchTarget)
           ) {
             Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo previous layout change")
@@ -343,9 +343,7 @@ private fun ParkDesignBoard(
         FilterChip(
           selected = isSelected,
           onClick = {
-            if (uiState.status == ChallengeStatus.RUNNING) {
-              viewModel.selectSceneElement(if (isSelected) null else element.id, sessionId)
-            }
+            viewModel.selectSceneElement(if (isSelected) null else element.id, sessionId)
           },
           label = { Text("${element.icon} ${element.name}", style = DesignTokens.typeBody) },
           colors = FilterChipDefaults.filterChipColors(
@@ -354,24 +352,22 @@ private fun ParkDesignBoard(
           ),
           modifier = Modifier
             .heightIn(min = DesignTokens.minTouchTarget)
-            .pointerInput(element.id, uiState.status) {
-              if (uiState.status == ChallengeStatus.RUNNING) {
-                detectDragGestures(
-                  onDragStart = {
-                    activeDragElementId = element.id
-                    viewModel.selectSceneElement(element.id, sessionId)
-                  },
-                  onDragEnd = {
-                    activeDragElementId = null
-                  },
-                  onDragCancel = {
-                    activeDragElementId = null
-                  },
-                  onDrag = { change, dragAmount ->
-                    change.consume()
-                  }
-                )
-              }
+            .pointerInput(element.id) {
+              detectDragGestures(
+                onDragStart = {
+                  activeDragElementId = element.id
+                  viewModel.selectSceneElement(element.id, sessionId)
+                },
+                onDragEnd = {
+                  activeDragElementId = null
+                },
+                onDragCancel = {
+                  activeDragElementId = null
+                },
+                onDrag = { change, dragAmount ->
+                  change.consume()
+                }
+              )
             }
         )
       }
@@ -414,7 +410,7 @@ private fun ParkDesignBoard(
                 .semantics {
                   contentDescription = if (elementConfig != null) "Grid cell $x,$y containing ${elementConfig.name}" else "Empty grid cell $x,$y"
                 }
-                .clickable(enabled = uiState.status == ChallengeStatus.RUNNING) {
+                .clickable(enabled = true) {
                   if (uiState.selectedElementId != null) {
                     viewModel.placeSceneElement(x, y, sessionId)
                   } else if (placed != null) {
@@ -524,7 +520,7 @@ private fun BudgetOrDispatchBoard(
               },
               minValue = 0,
               categoryName = category.name,
-              enabled = !uiState.isCompleted
+              enabled = true
             )
           }
         }
