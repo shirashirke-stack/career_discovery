@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.educorp.career.ai.AiSettingsViewModel
 import com.educorp.career.ai.KeystoreManager
@@ -67,9 +69,45 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
     setContent {
-      val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF8FD3C1))
-        else lightColorScheme(primary = Color(0xFF12665A))
-      MaterialTheme(colors) { Surface { AppNav() } }
+      val colors = if (isSystemInDarkTheme()) {
+        darkColorScheme(
+          primary = Color(0xFF9ADBCB),
+          onPrimary = Color(0xFF063A32),
+          primaryContainer = Color(0xFF164D43),
+          onPrimaryContainer = Color(0xFFC2F2E5),
+          secondary = Color(0xFFE6C47A),
+          background = Color(0xFF101A19),
+          surface = Color(0xFF172321),
+          surfaceVariant = Color(0xFF253330),
+          onSurface = Color(0xFFE6EFEC),
+          onSurfaceVariant = Color(0xFFB7C7C2)
+        )
+      } else {
+        lightColorScheme(
+          primary = Color(0xFF12665A),
+          onPrimary = Color.White,
+          primaryContainer = Color(0xFFD8EEE8),
+          onPrimaryContainer = Color(0xFF103D35),
+          secondary = Color(0xFF9B6B19),
+          secondaryContainer = Color(0xFFF5E7C8),
+          onSecondaryContainer = Color(0xFF352508),
+          background = Color(0xFFF7F8F5),
+          surface = Color(0xFFFFFEFB),
+          surfaceVariant = Color(0xFFEEF1EC),
+          onSurface = Color(0xFF1B2421),
+          onSurfaceVariant = Color(0xFF4D5B56)
+        )
+      }
+      MaterialTheme(
+        colorScheme = colors,
+        shapes = Shapes(
+          small = RoundedCornerShape(12.dp),
+          medium = RoundedCornerShape(18.dp),
+          large = RoundedCornerShape(26.dp)
+        )
+      ) {
+        Surface(color = MaterialTheme.colorScheme.background) { AppNav() }
+      }
     }
   }
 }
