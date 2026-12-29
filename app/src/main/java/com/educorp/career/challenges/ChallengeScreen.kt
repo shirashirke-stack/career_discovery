@@ -230,7 +230,6 @@ private fun ChallengeRunnerView(
     Button(
       onClick = {
         when {
-          uiState.status == ChallengeStatus.NOT_STARTED -> viewModel.startChallenge(sessionId)
           uiState.isCompleted -> {
             when (config.type) {
               ChallengeType.SCENE -> onNextChallenge("challenge_budget.json")
@@ -238,7 +237,8 @@ private fun ChallengeRunnerView(
               ChallengeType.CONFIGURABLE -> onOpenQuestionnaire(config.id, uiState.challengeRunId)
             }
           }
-          uiState.status == ChallengeStatus.RUNNING -> viewModel.submitChallenge(sessionId)
+          uiState.status == ChallengeStatus.NOT_STARTED -> viewModel.startChallenge(sessionId)
+          else -> viewModel.submitChallenge(sessionId)
         }
       },
       enabled = isCtaEnabled,

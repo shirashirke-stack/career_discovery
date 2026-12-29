@@ -84,7 +84,7 @@ class ChallengeViewModel(
   private var lastInteractionMonotonicTime: Long = 0
   private val jsonFormatter = Json { ignoreUnknownKeys = true }
 
-  fun loadChallenge(assetFileName: String, sessionId: String) {
+  fun loadChallenge(assetFileName: String, sessionId: String, resetIfCompleted: Boolean = false) {
     viewModelScope.launch {
       val config = repository.loadConfig(assetFileName)
       val savedState = repository.getChallengeState(config.id)
@@ -93,14 +93,17 @@ class ChallengeViewModel(
       val savedInsights = aiInsightDao?.getInsightsForGame(sessionId, config.id) ?: emptyList()
       val latest = savedInsights.lastOrNull()
 
-      if (savedState != null) {
+      val initialMins = config.categories.associate { it.id to it.minAllocation }
+      val initialAllocs = config.categories.associate { it.id to it.minAllocation }
+      val initialMults = config.categories.associate { it.id to 1.0 }
+
+      if (savedState != null && !resetIfCompleted) {
         val triggered = savedState.triggeredEventIds.split(",").filter { it.isNotBlank() }.toSet()
         val status = try { ChallengeStatus.valueOf(savedState.status) } catch (e: Exception) { ChallengeStatus.NOT_STARTED }
 
         var placed = emptyList<PlacedElement>()
-        var allocs = config.categories.associate { it.id to it.minAllocation }
-        var multipliers = config.categories.associate { it.id to 1.0 }
-        var mins = config.categories.associate { it.id to it.minAllocation }
+        var allocs = initialAllocs
+        var multipliers = initialMults
 
         if (config.type == ChallengeType.SCENE && savedState.stateJson.isNotBlank()) {
           placed = parsePlacedElements(savedState.stateJson)
@@ -110,31 +113,29 @@ class ChallengeViewModel(
           multipliers = parsedBudget.costMultipliers
         }
 
+        val effectiveStatus = if (status == ChallengeStatus.PAUSED) ChallengeStatus.RUNNING else status
+
         _uiState.value = ChallengeUiState(
           config = config,
           challengeRunId = runId,
-          status = status,
+          status = effectiveStatus,
           remainingSeconds = savedState.remainingSeconds,
           elapsedSeconds = savedState.elapsedSeconds,
           triggeredEventIds = triggered,
           placedElements = placed,
           budgetAllocations = allocs,
           costMultipliers = multipliers,
-          minAllocations = mins,
+          minAllocations = initialMins,
           latestInsight = latest,
           allInsights = savedInsights,
           actionSequence = savedInsights.size,
-          isCompleted = status == ChallengeStatus.COMPLETED || status == ChallengeStatus.TIMEOUT
+          isCompleted = effectiveStatus == ChallengeStatus.COMPLETED || effectiveStatus == ChallengeStatus.TIMEOUT
         )
 
-        if (status == ChallengeStatus.RUNNING) {
+        if (effectiveStatus == ChallengeStatus.RUNNING) {
           startTimer()
         }
       } else {
-        val initialMins = config.categories.associate { it.id to it.minAllocation }
-        val initialAllocs = config.categories.associate { it.id to it.minAllocation }
-        val initialMults = config.categories.associate { it.id to 1.0 }
-
         _uiState.value = ChallengeUiState(
           config = config,
           challengeRunId = runId,
@@ -153,9 +154,9 @@ class ChallengeViewModel(
 
   fun startChallenge(sessionId: String) {
     val s = _uiState.value
-    if (s.config == null || s.status == ChallengeStatus.RUNNING || s.isCompleted) return
+    if (s.config == null || s.status == ChallengeStatus.RUNNING) return
 
-    _uiState.value = s.copy(status = ChallengeStatus.RUNNING)
+    _uiState.value = s.copy(status = ChallengeStatus.RUNNING, isCompleted = false)
     lastTickMonotonicTime = SystemClock.elapsedRealtime()
     lastInteractionMonotonicTime = SystemClock.elapsedRealtime()
 
@@ -179,10 +180,9 @@ class ChallengeViewModel(
   }
 
   fun submitChallenge(sessionId: String) {
-    val s = _uiState.value
-    if (s.isCompleted) return
-
     stopTimer()
+    val s = _uiState.value
+
     _uiState.value = s.copy(
       status = ChallengeStatus.COMPLETED,
       isCompleted = true
@@ -795,7 +795,6 @@ class ChallengeViewModel(
       (units * c.initialCostPerUnit * mult).toInt()
     }
 
-    // If loaded state is invalid or exceeds total budget (stale legacy DB entry), reset allocations to baseline minAllocation
     val isInvalid = totalSpent > config.totalBudget || allocs.values.any { it < 0 }
 
     config.categories.forEach { c ->
