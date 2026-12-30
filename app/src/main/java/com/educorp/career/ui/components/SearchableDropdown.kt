@@ -15,12 +15,13 @@ fun SearchableDropdown(
   label: String,
   options: List<String>,
   modifier: Modifier = Modifier,
-  placeholder: String = "Type to search or enter custom..."
+  placeholder: String = "Type to search or select..."
 ) {
   var expanded by remember { mutableStateOf(false) }
 
-  val filteredOptions = remember(value, options) {
-    if (value.isBlank()) {
+  // Show all options if dropdown opens with exact match or blank, filter only during active typing
+  val filteredOptions = remember(value, options, expanded) {
+    if (!expanded || value.isBlank() || options.contains(value.trim())) {
       options
     } else {
       val matching = options.filter { it.contains(value.trim(), ignoreCase = true) }
@@ -52,9 +53,9 @@ fun SearchableDropdown(
       ExposedDropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
-        modifier = Modifier.heightIn(max = 240.dp)
+        modifier = Modifier.heightIn(max = 280.dp)
       ) {
-        filteredOptions.take(15).forEach { selectionOption ->
+        filteredOptions.forEach { selectionOption ->
           DropdownMenuItem(
             text = { Text(selectionOption, style = DesignTokens.typeBody) },
             onClick = {
