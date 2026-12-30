@@ -34,14 +34,14 @@ object DesignTokens {
   val typeCaption = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal)
   val typeCaptionBold = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
-  // Color Tokens from uiux Branch (Career Tariq Design Theme)
+  // Color Tokens (Career Tariq Accent Colors: #0F766E in Light, #2DD4BF in Dark)
   val LightBackground = Color(0xFFF7F8F5)
   val LightSurface = Color(0xFFFFFEFB)
   val LightSurfaceVariant = Color(0xFFEEF1EC)
   val LightOutline = Color(0xFFCBD5E1)
   val LightText = Color(0xFF1B2421)
   val LightSecondaryText = Color(0xFF4D5B56)
-  val LightAccent = Color(0xFF12665A)
+  val LightAccent = Color(0xFF0F766E)
   val LightTextOnAccent = Color(0xFFFFFFFF)
 
   val DarkBackground = Color(0xFF101A19)
@@ -50,8 +50,8 @@ object DesignTokens {
   val DarkOutline = Color(0xFF475569)
   val DarkText = Color(0xFFE6EFEC)
   val DarkSecondaryText = Color(0xFFB7C7C2)
-  val DarkAccent = Color(0xFF9ADBCB)
-  val DarkTextOnAccent = Color(0xFF063A32)
+  val DarkAccent = Color(0xFF2DD4BF)
+  val DarkTextOnAccent = Color(0xFF0F172A)
 
   fun colorScheme(isDark: Boolean): ColorScheme {
     return if (isDark) {

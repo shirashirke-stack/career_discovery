@@ -1,5 +1,6 @@
 package com.educorp.career.assessment
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +34,7 @@ fun AssessmentScreen(
   Scaffold(
     topBar = {
       TopAppBar(
-        title = { Text("Assessment") },
+        title = { Text("Your early signals", style = DesignTokens.typeSubtitle) },
         navigationIcon = {
           IconButton(onClick = onNavigateBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -108,7 +109,7 @@ fun AssessmentScreen(
         }
 
         Text("Supporting Actions Taken:", style = DesignTokens.typeCaptionBold, color = MaterialTheme.colorScheme.primary)
-        Text(h.rationale, style = DesignTokens.typeBody)
+        Text(formatEvidenceText(h.rationale), style = DesignTokens.typeBody)
 
         Text("What is still uncertain:", style = DesignTokens.typeCaptionBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Requires testing further project leadership and team coordination scenarios across additional challenges.", style = DesignTokens.typeBody)
@@ -133,9 +134,10 @@ private fun AssessmentContentView(
     modifier = Modifier
       .fillMaxSize()
       .padding(horizontal = 16.dp)
-      .padding(top = 24.dp, bottom = 16.dp),
+      .padding(top = 16.dp, bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp)
   ) {
+    // Scrollable Cards List
     Column(
       modifier = Modifier
         .weight(1f)
@@ -143,12 +145,12 @@ private fun AssessmentContentView(
       verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
       StepHeader(
-        stepNumber = 4,
+        stepNumber = 3,
         title = "Your early signals"
       )
 
       Text(
-        text = "Note: areas to explore, not a verdict.",
+        text = "These are areas to explore, not a verdict.",
         style = DesignTokens.typeCaptionBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant
       )
@@ -156,50 +158,62 @@ private fun AssessmentContentView(
       if (hypotheses.isEmpty()) {
         InfoCard {
           Text("Play another challenge to see clearer signals", style = DesignTokens.typeBodyBold)
-          Text("Complete all three interactive activities to generate detailed career hypotheses.", style = DesignTokens.typeBody, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("Evidence is still limited — complete all 3 interactive activities to generate detailed gameplay evidence.", style = DesignTokens.typeBody, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       } else {
         hypotheses.take(3).forEach { hypothesis ->
-          InfoCard {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+          Card(
+            shape = DesignTokens.cornerCard,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+              // 1. Career Title
               Text(
                 text = hypothesis.title,
                 style = DesignTokens.typeSubtitle,
                 color = MaterialTheme.colorScheme.onSurface
               )
+
+              // 2. Evidence Badge (Below title, sized to content on single line)
               EvidenceLabel(
                 gamesCount = if (state.gameAssessments.size > 1) state.gameAssessments.size else 1
               )
-            }
 
-            Text(
-              text = "Action: ${hypothesis.rationale}",
-              style = DesignTokens.typeBody,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+              // 3. Evidence Sentence (Clean concrete action, mapped enums)
+              Text(
+                text = formatEvidenceText(hypothesis.rationale),
+                style = DesignTokens.typeBody,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
 
-            OutlinedButton(
-              onClick = { onWhyThisClick(hypothesis) },
-              shape = DesignTokens.cornerButton,
-              colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.primary
-              ),
-              modifier = Modifier
-                .align(Alignment.Start)
-                .heightIn(min = DesignTokens.minTouchTarget)
-            ) {
-              Text("Why this?", style = DesignTokens.typeCaptionBold)
+              // 4. "Why this?" Button (Accent outline, min 48dp touch target)
+              OutlinedButton(
+                onClick = { onWhyThisClick(hypothesis) },
+                shape = DesignTokens.cornerButton,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                colors = ButtonDefaults.outlinedButtonColors(
+                  contentColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier
+                  .align(Alignment.Start)
+                  .heightIn(min = DesignTokens.minTouchTarget)
+              ) {
+                Text("Why this?", style = DesignTokens.typeBodyBold)
+              }
             }
           }
         }
       }
     }
 
-    // Primary CTA Button Pinned at Bottom
+    // Pinned Bottom Primary Button
     Button(
       onClick = onOpenRoadmap,
       shape = DesignTokens.cornerButton,
@@ -214,4 +228,28 @@ private fun AssessmentContentView(
       Text("Build my roadmap", style = DesignTokens.typeBodyBold)
     }
   }
+}
+
+private fun formatEvidenceText(text: String): String {
+  if (text.isBlank() || text.contains("Strong alignment with required skills", ignoreCase = true)) {
+    return "Evidence is still limited — complete all 3 interactive activities to generate detailed gameplay evidence."
+  }
+
+  var formatted = text
+    .replace("ATTENTION_TO_CONSTRAINTS", "staying within limits")
+    .replace("RESOURCE_ALLOCATION", "budget management")
+    .replace("SPATIAL_REASONING", "spatial planning")
+    .replace("PRIORITIZATION", "prioritizing tasks")
+    .replace("CRISIS_RESPONSE", "handling emergencies")
+    .replace("TIME_MANAGEMENT", "managing time")
+    .replace("OPTIMIZATION", "optimizing layout")
+    .replace("DECISION_MAKING", "making decisions")
+    .replace("ADAPTABILITY", "adapting to changes")
+    .replace("PLANNING", "planning")
+
+  if (formatted.startsWith("Action:", ignoreCase = true)) {
+    formatted = formatted.substring(7).trim()
+  }
+
+  return formatted
 }

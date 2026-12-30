@@ -1,5 +1,6 @@
 package com.educorp.career.ui.components
 
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,7 +19,9 @@ fun EvidenceLabel(
       Text(
         text = labelText,
         style = DesignTokens.typeCaptionBold,
-        color = MaterialTheme.colorScheme.primary
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        softWrap = false
       )
     },
     shape = DesignTokens.cornerCard,
@@ -29,6 +32,6 @@ fun EvidenceLabel(
       enabled = true,
       borderColor = MaterialTheme.colorScheme.primary
     ),
-    modifier = modifier
+    modifier = modifier.wrapContentWidth()
   )
 }
