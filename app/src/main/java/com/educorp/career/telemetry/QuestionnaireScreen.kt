@@ -31,8 +31,7 @@ data class QuestionnaireUiState(
   val title: String = "Think it over",
   val dynamicQuestions: List<DynamicQuestion> = emptyList(),
   val textAnswer: String = "",
-  val favoriteChallenge: String = "Park design",
-  val futurePreference: String = "Yes",
+  val selectedOptions: Map<String, String> = emptyMap(),
   val isLoading: Boolean = false,
   val isSaved: Boolean = false
 )
@@ -74,16 +73,25 @@ class QuestionnaireViewModel(
         DynamicQuestion("q3", "Would you enjoy tackling real-world problems similar to $gameTitle in your career?", "CHOICE", listOf("Yes, absolutely", "Maybe", "Not really"))
       )
 
+      val questions = dynamicResult?.questions?.ifEmpty { defaultQuestions } ?: defaultQuestions
       val existing = repository.getQuestionnaireResponse(sessionId, challengeId)
+
+      val initialSelections = mutableMapOf<String, String>()
+      questions.forEach { q ->
+        if (q.options.isNotEmpty()) {
+          initialSelections[q.questionId] = q.options.first()
+        }
+      }
+
+      if (existing != null && existing.adaptReasoning.isNotBlank()) {
+        initialSelections["q2"] = existing.adaptReasoning
+      }
 
       _uiState.value = QuestionnaireUiState(
         title = dynamicResult?.title ?: "Reflection on $gameTitle",
-        dynamicQuestions = dynamicResult?.questions?.ifEmpty { defaultQuestions } ?: defaultQuestions,
+        dynamicQuestions = questions,
         textAnswer = existing?.strategyDescription ?: "",
-        favoriteChallenge = existing?.adaptReasoning?.ifBlank { "Park design" } ?: "Park design",
-        futurePreference = if (existing != null) {
-          if (existing.satisfactionRating >= 4) "Yes" else if (existing.satisfactionRating >= 2) "Maybe" else "Not really"
-        } else "Yes",
+        selectedOptions = initialSelections,
         isLoading = false,
         isSaved = existing != null
       )
@@ -94,22 +102,25 @@ class QuestionnaireViewModel(
     _uiState.value = _uiState.value.copy(textAnswer = text)
   }
 
-  fun updateFavoriteChallenge(choice: String) {
-    _uiState.value = _uiState.value.copy(favoriteChallenge = choice)
-  }
-
-  fun updateFuturePreference(pref: String) {
-    _uiState.value = _uiState.value.copy(futurePreference = pref)
+  fun updateQuestionOption(questionId: String, option: String) {
+    val updated = _uiState.value.selectedOptions.toMutableMap().apply {
+      put(questionId, option)
+    }
+    _uiState.value = _uiState.value.copy(selectedOptions = updated)
   }
 
   fun saveResponse(sessionId: String, challengeId: String, challengeRunId: String, onSaved: () -> Unit) {
     viewModelScope.launch {
       val s = _uiState.value
-      val rating = when (s.futurePreference) {
-        "Yes" -> 5
-        "Maybe" -> 3
+      val prefChoice = s.selectedOptions["q3"] ?: "Yes"
+      val rating = when {
+        prefChoice.contains("Yes", ignoreCase = true) || prefChoice.contains("absolutely", ignoreCase = true) -> 5
+        prefChoice.contains("Maybe", ignoreCase = true) -> 3
         else -> 1
       }
+
+      val adaptChoice = s.selectedOptions["q2"] ?: s.selectedOptions.values.firstOrNull() ?: "Strategy & Execution"
+
       val response = QuestionnaireResponseEntity(
         id = "${sessionId}_${challengeId}",
         sessionId = sessionId,
@@ -117,7 +128,7 @@ class QuestionnaireViewModel(
         challengeRunId = challengeRunId,
         timestamp = System.currentTimeMillis(),
         strategyDescription = s.textAnswer.trim(),
-        adaptReasoning = s.favoriteChallenge,
+        adaptReasoning = adaptChoice,
         satisfactionRating = rating
       )
       repository.saveQuestionnaireResponse(response)
@@ -203,15 +214,11 @@ fun QuestionnaireScreen(
                 )
               } else {
                 q.options.forEach { option ->
-                  val isSelected = uiState.favoriteChallenge == option || uiState.futurePreference == option
+                  val isSelected = uiState.selectedOptions[q.questionId] == option
                   FilterChip(
                     selected = isSelected,
                     onClick = {
-                      if (q.options.contains("Yes")) {
-                        viewModel.updateFuturePreference(option)
-                      } else {
-                        viewModel.updateFavoriteChallenge(option)
-                      }
+                      viewModel.updateQuestionOption(q.questionId, option)
                     },
                     label = {
                       Row(
