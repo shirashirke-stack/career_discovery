@@ -36,9 +36,9 @@ fun HomeScreen(
   val jobOptions by vm.jobOptions.collectAsStateWithLifecycle()
 
   var name by rememberSaveable { mutableStateOf("") }
-  var detail by rememberSaveable { mutableStateOf("Grade 6") }
+  var detail by rememberSaveable { mutableStateOf("Class 6") }
   var stage by rememberSaveable { mutableStateOf(Stage.SCHOOL) }
-  val grades = remember { (6..12).map { "Grade $it" } }
+  val grades = remember { (6..12).map { "Class $it" } }
 
   LaunchedEffect(savedProfile) {
     savedProfile?.let {
@@ -51,7 +51,7 @@ fun HomeScreen(
   LaunchedEffect(stage) {
     if (savedProfile?.stage != stage) {
       detail = when (stage) {
-        Stage.SCHOOL -> "Grade 6"
+        Stage.SCHOOL -> "Class 6"
         Stage.UNIVERSITY -> courseOptions.firstOrNull() ?: "B.Sc Computer Science"
         Stage.PROFESSIONAL -> jobOptions.firstOrNull() ?: "Software Engineer"
       }
