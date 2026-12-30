@@ -76,13 +76,8 @@ class QuestionnaireViewModel(
       val questions = dynamicResult?.questions?.ifEmpty { defaultQuestions } ?: defaultQuestions
       val existing = repository.getQuestionnaireResponse(sessionId, challengeId)
 
+      // By default no option is selected unless an existing saved response exists
       val initialSelections = mutableMapOf<String, String>()
-      questions.forEach { q ->
-        if (q.options.isNotEmpty()) {
-          initialSelections[q.questionId] = q.options.first()
-        }
-      }
-
       if (existing != null && existing.adaptReasoning.isNotBlank()) {
         initialSelections["q2"] = existing.adaptReasoning
       }
@@ -256,7 +251,7 @@ fun QuestionnaireScreen(
         modifier = Modifier
           .fillMaxWidth()
           .heightIn(min = DesignTokens.minTouchTarget),
-        enabled = uiState.textAnswer.isNotBlank() || !uiState.isLoading
+        enabled = !uiState.isLoading
       ) {
         Text("See my insights", style = DesignTokens.typeBodyBold)
       }
