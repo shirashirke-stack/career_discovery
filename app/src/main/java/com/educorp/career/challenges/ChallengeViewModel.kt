@@ -202,6 +202,42 @@ class ChallengeViewModel(
     )
   }
 
+  fun resetChallenge(sessionId: String) {
+    stopTimer()
+    val config = _uiState.value.config ?: return
+    val runId = UUID.randomUUID().toString()
+
+    val initialMins = config.categories.associate { it.id to it.minAllocation }
+    val initialAllocs = config.categories.associate { it.id to it.minAllocation }
+    val initialMults = config.categories.associate { it.id to 1.0 }
+
+    _uiState.value = ChallengeUiState(
+      config = config,
+      challengeRunId = runId,
+      status = ChallengeStatus.NOT_STARTED,
+      remainingSeconds = config.durationSeconds,
+      elapsedSeconds = 0,
+      activeMidTaskEvent = null,
+      triggeredEventIds = emptySet(),
+      editCount = 0,
+      selectedElementId = null,
+      placedElements = emptyList(),
+      undoStack = emptyList(),
+      selectedGridPos = null,
+      budgetAllocations = initialAllocs,
+      costMultipliers = initialMults,
+      minAllocations = initialMins,
+      latestInsight = null,
+      allInsights = emptyList(),
+      isCompleted = false
+    )
+
+    viewModelScope.launch {
+      repository.deleteChallengeState(config.id)
+      recordTelemetry(sessionId, "RESET_ACTIVITY", JSONObject().apply { put("gameId", config.id) }.toString())
+    }
+  }
+
   fun acknowledgeMidTaskEvent(sessionId: String) {
     val event = _uiState.value.activeMidTaskEvent ?: return
     val triggered = _uiState.value.triggeredEventIds + event.id

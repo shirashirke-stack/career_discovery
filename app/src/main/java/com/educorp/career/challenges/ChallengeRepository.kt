@@ -82,6 +82,10 @@ class ChallengeRepository(
     dao.saveChallengeState(state)
   }
 
+  suspend fun deleteChallengeState(challengeId: String) {
+    dao.deleteChallengeState(challengeId)
+  }
+
   suspend fun logAction(action: ChallengeActionLogEntity) {
     dao.logAction(action)
   }

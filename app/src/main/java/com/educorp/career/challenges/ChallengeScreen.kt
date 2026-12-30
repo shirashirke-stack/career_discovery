@@ -81,6 +81,13 @@ fun ChallengeHubScreen(
           }) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
           }
+        },
+        actions = {
+          IconButton(onClick = {
+            viewModel.resetChallenge(sessionId)
+          }) {
+            Icon(Icons.Default.Refresh, contentDescription = "Reset activity progress", tint = MaterialTheme.colorScheme.primary)
+          }
         }
       )
     }
@@ -123,6 +130,28 @@ private fun ChallengeRunnerView(
 
   var selectedPlacedGridPos by remember { mutableStateOf<Pair<Int, Int>?>(null) }
   var showItemBottomSheet by remember { mutableStateOf(false) }
+  var showResetDialog by remember { mutableStateOf(false) }
+
+  if (showResetDialog) {
+    AlertDialog(
+      onDismissRequest = { showResetDialog = false },
+      title = { Text("Reset activity?", style = DesignTokens.typeSubtitle) },
+      text = { Text("This will clear your current layout or budget choices so you can start this challenge completely fresh.", style = DesignTokens.typeBody) },
+      confirmButton = {
+        TextButton(onClick = {
+          showResetDialog = false
+          viewModel.resetChallenge(sessionId)
+        }) {
+          Text("Reset", style = DesignTokens.typeBodyBold, color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showResetDialog = false }) {
+          Text("Cancel", style = DesignTokens.typeBody)
+        }
+      }
+    )
+  }
 
   Column(
     modifier = Modifier
@@ -155,7 +184,7 @@ private fun ChallengeRunnerView(
         )
       }
 
-      // Top Header Info Row (No time limit - displays time spent)
+      // Top Header Info Row (No time limit - displays time spent + reset & undo controls)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -169,13 +198,21 @@ private fun ChallengeRunnerView(
           color = MaterialTheme.colorScheme.onSurface
         )
 
-        if (config.type == ChallengeType.SCENE) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (config.type == ChallengeType.SCENE) {
+            IconButton(
+              onClick = { viewModel.undoSceneAction(sessionId) },
+              enabled = uiState.undoStack.isNotEmpty(),
+              modifier = Modifier.sizeIn(minWidth = DesignTokens.minTouchTarget, minHeight = DesignTokens.minTouchTarget)
+            ) {
+              Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo previous layout change")
+            }
+          }
           IconButton(
-            onClick = { viewModel.undoSceneAction(sessionId) },
-            enabled = uiState.undoStack.isNotEmpty(),
+            onClick = { showResetDialog = true },
             modifier = Modifier.sizeIn(minWidth = DesignTokens.minTouchTarget, minHeight = DesignTokens.minTouchTarget)
           ) {
-            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo previous layout change")
+            Icon(Icons.Default.Refresh, contentDescription = "Reset activity progress", tint = MaterialTheme.colorScheme.primary)
           }
         }
       }
